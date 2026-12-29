@@ -16,7 +16,7 @@ Workflow lze spustit ručně v Actions → Generate CV HTML, PDF and DOCX. GitHu
 
 ## Hypertextové odkazy
 
-Odkazy v Markdownu zapisujte běžnou syntaxí `[text](https://example.org)`. V HTML zůstávají všechny klikací. Filtr [print-links.lua](print-links.lua) v PDF a DOCX ponechává pouze kontaktní odkazy (telefon, e-mail a manena.info); ostatní převádí na obyčejný text.
+Odkazy v Markdownu zapisujte běžnou syntaxí `[text](https://example.org)`. V HTML zůstávají všechny klikací. Filtr [print-links.lua](print-links.lua) v PDF a DOCX ponechává pouze kontaktní odkazy (telefon, e-mail a manena.info); ostatní převádí na obyčejný text. V sekci vybraných projektů navíc automaticky doplňuje do závorek stručnou adresu bez `https://` a závěrečného lomítka. Pokud se název projektu shoduje s adresou, neopakuje ji.
 
 ## Licence
 
