@@ -32,6 +32,8 @@ Výuka předmětů Hardware a Operační systémy.
 
 **[Klima třídy](https://klimatridy.cz/)** – spolutvorba digitálního nástroje pro analýzu sociálních vztahů ve školních třídách.
 
+**[První mobil spolu](https://prvnimobil.info/)** – praktické průvodce pro rodiče při pořizování prvního mobilu dětem a návody pro seniory a jejich blízké.
+
 **[Hesla krok za krokem](https://hesla.manena.info/)** – praktické návody ke správě hesel a zabezpečení účtů.
 
 **[Plaťte bezpečně](https://platby.manena.info/)** – osvětové materiály zaměřené na bezpečné elektronické platby.
