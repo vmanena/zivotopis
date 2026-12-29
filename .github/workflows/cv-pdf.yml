@@ -1,0 +1,140 @@
+name: Generate CV HTML, PDF and DOCX
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: zivotopis-main
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Use latest main revision
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+
+      - name: Install rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc weasyprint fonts-crosextra-carlito poppler-utils python3-docx
+
+      - name: Prepare local Carlito fonts
+        run: |
+          mkdir -p fonts
+          for face in Regular Bold Italic BoldItalic; do
+            font=$(find /usr/share/fonts -iname "Carlito-$face.ttf" -print -quit)
+            test -n "$font"
+            cp "$font" "fonts/Carlito-$face.ttf"
+          done
+          cp /usr/share/doc/fonts-crosextra-carlito/copyright fonts/LICENSE.txt
+
+      - name: Generate HTML
+        run: |
+          printf '%s\n' '<nav class="cv-download" aria-label="Stažení životopisu"><a href="manena_cv.pdf" download><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Stáhnout PDF</a><a href="manena_cv.docx" download><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Stáhnout DOCX</a></nav>' > /tmp/cv-footer.html
+          pandoc manena_cv.md --standalone --to=html5 --css=style.css --output index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path("index.html")
+          html = page.read_text(encoding="utf-8")
+          start = html.index("<p>", html.index("</header>"))
+          end = html.index("</p>", start) + len("</p>")
+          buttons = Path("/tmp/cv-footer.html").read_text(encoding="utf-8").replace('class="cv-download"', 'class="cv-download cv-download-top"')
+          page.write_text(html[:end] + "\n" + buttons + html[end:], encoding="utf-8")
+          PY
+          cp index.html manena_cv.html
+          test -s index.html
+
+      - name: Generate PDF from HTML
+        run: |
+          pandoc manena_cv.md --standalone --to=html5 --lua-filter=print-links.lua --css=style.css --output /tmp/cv-print.html
+          weasyprint --base-url "$PWD/" /tmp/cv-print.html manena_cv.pdf
+          test -s manena_cv.pdf
+          pdfinfo manena_cv.pdf
+          pdffonts manena_cv.pdf
+          pdffonts manena_cv.pdf | awk 'NR > 2 { if ($(NF-4) != "yes") bad=1; n++ } END { exit (bad || !n) }'
+
+      - name: Generate Word document
+        run: |
+          pandoc manena_cv.md --standalone --lua-filter=print-links.lua --output manena_cv.docx
+          /usr/bin/python3 style_docx.py manena_cv.docx
+          test -s manena_cv.docx
+          unzip -tq manena_cv.docx
+
+      - name: Commit generated HTML, PDF and DOCX
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html manena_cv.html manena_cv.pdf manena_cv.docx
+          if git diff --cached --quiet; then
+            echo "Generated files are unchanged."
+            exit 0
+          fi
+          git commit -m "docs(cv): update generated HTML, PDF and DOCX"
+          git fetch origin main
+          if [ "$(git rev-parse HEAD^)" != "$(git rev-parse origin/main)" ]; then
+            echo '::error::Main changed during generation; a newer run must regenerate the CV.'
+            exit 1
+          fi
+          git push origin HEAD:main
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static site
+        run: |
+          mkdir -p _site
+          cp index.html manena_cv.html manena_cv.pdf manena_cv.docx style.css _site/
+          cp -r fonts _site/
+          for file in index.html manena_cv.html manena_cv.pdf manena_cv.docx style.css; do
+            test -s "_site/$file"
+          done
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Delete Pages artifact after successful deployment
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifact_ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages") | .id')
+          for artifact_id in $artifact_ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
+          done
+
+
+      - name: Clean up older Pages artifacts
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifact_ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=100" --jq '.artifacts[] | select(.expired == false) | .id')
+          for artifact_id in $artifact_ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id"
+          done
